@@ -54,6 +54,17 @@ export const publishedMagic = 0x5343414e;
 export const maxBinary = 64 * 1024;
 export const maxBundle = 256 * 1024;
 export const maxMarks = 16;
+export const maxRounds = 16;
+export const maxSession = 96 * 1024;
+
+export const statuses = Object.freeze([
+    'published', 'declined', 'trapped', 'unsafe-publication', 'stale-publication', 'incomplete',
+]);
+
+export const draftProvenance = Object.freeze(['fresh', 'residue', 'changed', 'empty']);
+export const publicationProvenance = Object.freeze(['confirmed', 'inherited', 'changed', 'empty']);
+
+export const trapPolicies = Object.freeze(['continue', 'end']);
 
 export function isHex(value, bytes) {
     return typeof value === 'string' && value.length === bytes * 2 && !/[^0-9a-f]/u.test(value);

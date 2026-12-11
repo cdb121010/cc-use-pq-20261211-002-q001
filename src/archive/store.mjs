@@ -4,8 +4,10 @@ import { lstat, mkdir, open, opendir, link, unlink } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { canonical, parseUtf8, same } from '../evidence/canonical.mjs';
-import { verifyBundle } from '../evidence/bundle.mjs';
-import { EvidenceError, insist, integer, shaFormat, maxBundle } from '../protocol.mjs';
+import { verifyAny } from '../evidence/bundle.mjs';
+import { EvidenceError, insist, integer, shaFormat, maxBundle, maxSession } from '../protocol.mjs';
+
+const maxStored = Math.max(maxBundle, maxSession);
 
 const MANAGED = 'evidence-v1';
 const safeRead = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
@@ -33,7 +35,7 @@ async function readObject(path) {
     const handle = await open(path, safeRead);
     try {
         const info = await handle.stat();
-        insist(info.isFile() && info.size > 0 && info.size <= maxBundle + 1,
+        insist(info.isFile() && info.size > 0 && info.size <= maxStored + 1,
             'archive-object', '证物文件大小或类型有误。');
         const bytes = Buffer.alloc(info.size + 1);
         let offset = 0;
@@ -78,7 +80,7 @@ export class EvidenceStore {
     }
 
     async put(value) {
-        const { bundle } = verifyBundle(value);
+        const { bundle } = verifyAny(value);
         await this.prepare(true);
         const path = this.path(bundle.id);
         const temporary = join(this.directory, '.pending-' + randomUUID());
@@ -118,7 +120,7 @@ export class EvidenceStore {
             throw error;
         }
         insist(value?.id === id, 'integrity-error', '文件名和内部证物编号不一致。');
-        return verifyBundle(value);
+        return verifyAny(value);
     }
 
     async inventory({ after, limit = 20 } = {}) {
@@ -141,8 +143,15 @@ export class EvidenceStore {
         const entries = [];
         for (const id of chosen) {
             try {
-                const { bundle } = await this.read(id);
-                entries.push({ id, verdict: bundle.report.status, scenario: bundle.input.name, valid: true });
+                const { bundle, kind } = await this.read(id);
+                entries.push(kind === 'session'
+                    ? {
+                        id, valid: true, kind,
+                        rounds: bundle.rounds.length,
+                        policy: bundle.policy,
+                        issued: bundle.summary.issued,
+                    }
+                    : { id, valid: true, kind, verdict: bundle.report.status, scenario: bundle.input.name });
             } catch (error) {
                 if (!(error instanceof EvidenceError)) throw error;
                 entries.push({ id, valid: false, error: error.code });

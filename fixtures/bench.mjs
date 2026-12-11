@@ -10,6 +10,9 @@ const flavors = Object.freeze({
     inaccurate: { names: true, mismatch: true },
     stalled: { names: true, stalled: true },
     overfull: { names: true, overfull: true },
+    lazy: { names: true, silent: true },
+    once: { names: true, once: true },
+    reuse: { names: true, reuse: true },
 });
 
 const I32 = 0x7f;
@@ -52,6 +55,7 @@ const call = (i) => [0x10, ...leb(i)];
 const pushMark = (tag, address, length) =>
     [...constant(tag), ...constant(address), ...length, ...call(0)];
 const i32Store = (address, value) => [...constant(address), ...value, 0x36, 2, 0];
+const i32Load = (address) => [...constant(address), 0x28, 2, 0];
 const emitBody = (locals, instructions) => chunk([
     ...(locals === 0 ? [0] : [1, locals, I32]),
     ...instructions,
@@ -90,11 +94,20 @@ function run(flavor) {
         ...i32Store(140, constant(0)),
     ];
     const commit = [...local(0), ...local(3), ...local(2), ...call(3)];
+    // "once" only writes the publication zone while it is still empty. A later
+    // accepted tile returns success without re-confirming the earlier seal.
+    const commitStep = flavor.silent
+        ? []
+        : flavor.once
+            ? [...i32Load(268), ...constant(0), 0x46, 0x04, VOID, ...commit, END]
+            : commit;
     let refusal;
     if (flavor.early) refusal = [...commit, 0x00];
     else if (flavor.trap) refusal = [0x00];
     else refusal = [...pushMark(4, 128, constant(16)), ...constant(0), 0x0f];
-    return emitBody(1, [
+    // "reuse" never touches memory at all: it reports success while leaving
+    // both the draft and the publication zone exactly as the prior action did.
+    const body = flavor.reuse ? [] : [
         ...(flavor.relocate ? Array(24).fill(0x01) : []),
         ...pushMark(1, 16, local(0)),
         ...(flavor.overfull ? Array.from({length: 18}, () => pushMark(1, 16, local(0))).flat() : []),
@@ -104,9 +117,9 @@ function run(flavor) {
         ...(flavor.quiet ? [] : pushMark(2, 128, constant(16))),
         ...local(3), ...local(1), 0x4b, 0x04, VOID,
         ...refusal, END,
-        ...commit,
-        ...constant(1),
-    ]);
+        ...commitStep,
+    ];
+    return emitBody(1, [...body, ...constant(1)]);
 }
 
 export const flavorsAvailable = Object.freeze(Object.keys(flavors));

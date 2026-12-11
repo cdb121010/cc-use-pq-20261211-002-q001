@@ -15,6 +15,22 @@ export const standard = normalizeCase({
 
 export const bright = { ...standard, name: 'test-bright', limit: 72 };
 
+export const firstTile = normalizeCase({
+    schema: 1,
+    name: 'first-tile',
+    pixels: [7, 11, 5, 9, 9, 10, 22, 6, 3],
+    limit: 81,
+    slot: 11,
+});
+
+export const secondTile = normalizeCase({
+    schema: 1,
+    name: 'second-tile',
+    pixels: [7, 11, 5, 9, 9, 10, 22, 6, 3],
+    limit: 82,
+    slot: 11,
+});
+
 export async function temp(t) {
     const dir = await mkdtemp(join(tmpdir(), 'specimen-evidence-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
